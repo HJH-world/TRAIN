@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <title>短信反诈检测系统 | 南京工业大学大创项目</title>
+    <link rel="stylesheet" href="{{ url_for('static',filename='style.css') }}">
+    <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+<div class="top-nav">
+    <div class="nav-inner">
+        <div class="nav-title">短信反诈检测系统</div>
+        <div class="nav-menu">
+            <a class="nav-item active" data-tab="tab-home">首页</a>
+            <a class="nav-item" data-tab="tab-detect">短信检测</a>
+            <a class="nav-item" data-tab="tab-stat">数据集统计</a>
+            <a class="nav-item" data-tab="tab-about">系统说明</a>
+        </div>
+    </div>
+</div>
+
+<div class="tab-container">
+    <!-- 首页：左侧校徽 -->
+    <div class="tab-panel" id="tab-home">
+        <div class="page-wrap">
+            <div style="display:grid;grid-template-columns:240px 1fr;gap:32px;align-items:flex-start;">
+                <div>
+                    <img src="{{ url_for('static',filename='njtech_logo.png') }}" alt="南京工业大学校徽" style="width:220px;">
+                </div>
+                <div>
+                    <h2>欢迎使用短信反诈检测系统</h2>
+                    <p>本系统为南京工业大学大创项目，实现电信诈骗短信识别、数据集管理、模型增量训练。</p>
+                    <ul style="margin-top:12px;">
+                        <li>短信检测：输入短信文本识别是否属于诈骗短信</li>
+                        <li>数据集统计：查看样本分布柱状图、随机预览数据集样本</li>
+                        <li>识别反馈：标注错误样本，写入数据集，支持重新训练模型</li>
+                    </ul>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 短信检测页面：onclick绑定，修复切换tab后点击失效 -->
+    <div class="tab-panel active" id="tab-detect">
+        <div class="page-wrap" style="max-width:800px;margin:0 auto;">
+            <h2>短信风险检测</h2>
+            <textarea id="sms-input" placeholder="请粘贴待检测短信文本"></textarea>
+            <br>
+            <button class="btn-main" onclick="handlePredict()">开始检测</button>
+            <button class="btn-gold" onclick="retrainModel()">🔄手动重新训练模型</button>
+
+            <div id="result"></div>
+
+            <div class="feedback-area" id="feedback-wrap" style="display:none;">
+                <h4>识别结果反馈</h4>
+                <button class="btn-green" onclick="sendFeedbackCorrect()">✅识别正确</button>
+                <button class="btn-red" onclick="openModal()">❌识别错误</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- 数据集统计页面 -->
+    <div class="tab-panel" id="tab-stat">
+        <div class="page-wrap">
+            <h2>数据集与模型状态</h2>
+            <div id="stat-info-stat">加载中...</div>
+            <button class="btn-gold" onclick="refreshStatForStatPage()">🔃刷新统计数据</button>
+        </div>
+    </div>
+
+    <!-- 系统说明页面 -->
+    <div class="tab-panel" id="tab-about">
+        <div class="page-wrap">
+            <h2>系统说明</h2>
+            <h4>项目简介</h4>
+            <p>本项目基于机器学习实现电信诈骗短信识别，支持用户反馈标注，实现数据集扩充与模型迭代更新。</p>
+            <h4>功能说明</h4>
+            <ul>
+                <li>短信识别：输出正常/诈骗概率，给出识别类别与置信度</li>
+                <li>反馈标注：识别错误提交真实标签，自动写入数据集文件</li>
+                <li>模型重训练：读取最新数据集，重新训练识别模型</li>
+            </ul>
+        </div>
+    </div>
+</div>
+
+<footer>©南京工业大学 大学生创新创业训练计划项目</footer>
+
+<!-- 弹窗：填写真实标签 -->
+<div class="modal" id="modal">
+    <div class="modal-box">
+        <h3>填写真实标签</h3>
+        <p>0=正常短信，1=诈骗短信</p>
+        <input type="number" id="true-bin" placeholder="真实bin_label">
+        <input type="text" id="true-label" placeholder="细分类别，例如：冒充客服">
+        <br>
+        <button onclick="closeModal()">取消</button>
+        <button class="btn-red" onclick="sendWrongFeedback()">提交反馈</button>
+    </div>
+</div>
+
+<script src="{{ url_for('static',filename='main.js') }}"></script>
+</body>
+</html>
