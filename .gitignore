@@ -1,22 +1,38 @@
 #虚拟环境
 .venv/
 venv/
+env/
 
 #模型、二进制文件
 *.pkl
 *.pickle
+*.joblib
+
+#RAG FAISS向量库
+faiss_index/
 
 #数据文件
 *.csv
 *.xlsx
 *.parquet
 
-#vscode配置
+#本地数据备份目录（只本地保存，不上传远程）
+backup/
+
+#IDE缓存
 .vscode/
+.idea/
 __pycache__/
 *.pyc
 *.pyo
 
-#日志
+#日志、临时文件
 *.log
+*.tmp
+
+#密钥
 .env
+
+#系统生成文件
+.DS_Store
+Thumbs.db
