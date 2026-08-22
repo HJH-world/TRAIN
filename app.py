@@ -8,6 +8,50 @@ import re
 from scipy.sparse import csr_matrix, hstack
 from xgboost import XGBClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
+import redis
+import hashlib
+import json
+from dotenv import load_dotenv
+
+# 加载.env环境变量
+load_dotenv()
+
+# ---------------- Redis基础配置 降级兼容 ----------------
+REDIS_AVAIL = False
+rd = None
+MODEL_VER_KEY = "model:version"
+SMS_EXIST_SET = "dataset:sms_md5_set"
+
+try:
+    rd = redis.Redis(host="127.0.0.1", port=6379, db=0, decode_responses=True)
+    rd.ping()
+    REDIS_AVAIL = True
+    print("✅Redis连接成功")
+except Exception as e:
+    print(f"⚠️Redis不可用，系统降级运行: {e}")
+    REDIS_AVAIL = False
+
+
+def get_sms_md5(text: str) -> str:
+    return hashlib.md5(text.strip().encode("utf-8")).hexdigest()
+
+
+def get_model_version():
+    if not REDIS_AVAIL:
+        return 1
+    v = rd.get(MODEL_VER_KEY)
+    return int(v) if v else 1
+
+
+def incr_model_version():
+    if REDIS_AVAIL:
+        rd.incr(MODEL_VER_KEY)
+
+
+def cache_key(prefix: str, text: str):
+    md5 = get_sms_md5(text)
+    ver = get_model_version()
+    return f"{prefix}:v{ver}:{md5}"
 
 app = Flask(__name__)
 MODEL_PATH = "./xgb_fraud.pkl"
