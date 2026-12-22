@@ -36,7 +36,7 @@
 | `label` | 细分类别（`0` 为正常，其余为诈骗类型） |
 | `bin_label` | 二分类标签（`0` 正常 / `1` 诈骗） |
 
-> 按仓库版本管理策略，`out.csv` 数据集与 `*.pkl`、`*.pth` 模型权重不随 Git 仓库分发。克隆后请参考“快速开始 → 准备数据与模型”，或通过项目 Release / 部署包获取。
+> 数据集 `out.csv` 与训练好的模型权重（`xgb_fraud.pkl`、`tfidf_vec.pkl`、`textcnn_fraud.pth`）已随仓库提供，克隆并安装依赖后即可直接启动；如需重新训练，可运行 `xgb_train.py` 与 `textcnn_model.py`。
 
 ## 项目结构
 
@@ -82,15 +82,13 @@ pip install -r requirements.txt
 
 有 NVIDIA GPU 的环境可改用 `requirements-gpu.txt`。
 
-### 3. 准备数据与模型（首次运行）
+### 3. 数据与模型
 
-仓库默认不包含数据集与模型权重，需自行准备：
+数据集 `out.csv` 与模型权重已包含在仓库中，无需额外准备。如需使用自己的数据重新训练：
 
-1. 将标注数据集 `out.csv` 放到项目根目录（字段：`content,label,bin_label`）；
+1. 按 `content,label,bin_label` 格式替换 `out.csv`；
 2. 训练 XGBoost 与 TF-IDF：`python xgb_train.py`，生成 `xgb_fraud.pkl`、`tfidf_vec.pkl`；
 3. 训练 TextCNN：`python textcnn_model.py`，生成 `textcnn_fraud.pth`。
-
-若已通过 Release、网盘或部署压缩包获得上述文件，直接放入项目根目录即可，无需重新训练。
 
 ### 4. 启动 Redis
 

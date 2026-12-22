@@ -6,17 +6,18 @@ __pycache__/
 venv/
 env/
 
-# ===== 数据与模型（体积较大，不随仓库分发；按 README 自行准备或训练）=====
-*.csv
+# ===== 数据与模型（默认忽略大体积中间文件，放行运行必需的数据集与权重）=====
 *.xlsx
 *.parquet
-*.pkl
 *.pickle
 *.joblib
-*.pth
-
-# RAG 向量索引（由 build_rag_kb.py 重新生成）
 faiss_index/
+
+# 数据集与模型：本项目体积较小（合计 < 10MB），随仓库分发以便克隆即用
+!out.csv
+!xgb_fraud.pkl
+!tfidf_vec.pkl
+!textcnn_fraud.pth
 
 # 本地数据备份
 backup/
