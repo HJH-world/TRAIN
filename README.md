@@ -59,6 +59,7 @@ train-test/
 ├── templates/index.html    # 单页面前端
 ├── static/                 # 前端脚本、样式与图片资源
 ├── deploy/                 # Linux 部署脚本与 Nginx 配置
+├── setup.bat               # Windows 首次环境安装脚本
 ├── start.bat / stop.bat    # Windows 一键启动 / 停止脚本
 ├── gunicorn_config.py      # Gunicorn 配置
 ├── requirements.txt        # CPU 版依赖
@@ -69,15 +70,16 @@ train-test/
 
 ### 1. 环境准备
 
-- Python 3.10 及以上（开发环境为 3.12）
-- Redis（Windows 可自行安装，或使用项目自带的 `redis/` 目录）
+- **Python 3.10–3.12**（开发环境为 3.12，安装时勾选 Add Python to PATH）
+- Redis 为可选项：未安装时自动降级为本地文件缓存，核心检测功能不受影响
 
-### 2. 安装依赖
+### 2. 安装依赖（仅首次）
+
+Windows 直接双击 `setup.bat`（自动创建虚拟环境并用清华镜像安装依赖），或手动执行：
 
 ```bat
 python -m venv .venv
-.venv\Scripts\activate
-pip install -r requirements.txt
+.venv\Scripts\python.exe -m pip install -r requirements.txt
 ```
 
 有 NVIDIA GPU 的环境可改用 `requirements-gpu.txt`。
@@ -90,15 +92,9 @@ pip install -r requirements.txt
 2. 训练 XGBoost 与 TF-IDF：`python xgb_train.py`，生成 `xgb_fraud.pkl`、`tfidf_vec.pkl`；
 3. 训练 TextCNN：`python textcnn_model.py`，生成 `textcnn_fraud.pth`。
 
-### 4. 启动 Redis
+### 4. 启动应用
 
-```bat
-redis-server.exe redis.windows.conf
-```
-
-### 5. 启动应用
-
-Windows 下直接双击 `start.bat`，或手动执行：
+Windows 双击 `start.bat` 即可：脚本会在存在 `redis/` 目录时自动启动 Redis，否则以无缓存模式运行。也可手动执行：
 
 ```bat
 set AUTO_TRAIN=false
