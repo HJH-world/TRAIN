@@ -1,0 +1,4 @@
+# ===== 有GPU服务器使用此文件 =====
+# 其余依赖同 requirements.txt，仅替换torch为GPU版
+-r requirements.txt
+torch==2.5.1+cu121 --extra-index-url https://download.pytorch.org/whl/cu121
