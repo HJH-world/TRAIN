@@ -10,8 +10,9 @@ import pickle
 from sentence_transformers import SentenceTransformer
 
 # ============ 配置 ============
-DATA_CSV = "D:/train-test/out.csv"
-KB_DIR = "D:/train-test/faiss_index"
+BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+DATA_CSV = os.path.join(BASE_DIR, "out.csv")
+KB_DIR = os.path.join(BASE_DIR, "faiss_index")
 INDEX_FILE = os.path.join(KB_DIR, "faiss_index.bin")
 META_FILE = os.path.join(KB_DIR, "metadata.pkl")
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
@@ -169,7 +170,15 @@ index.add(embeddings.astype('float32'))
 print(f"索引建立完成，总向量数: {index.ntotal}")
 
 # ============ 5. 保存 ============
-faiss.write_index(index, INDEX_FILE)
+# faiss 原生 write_index 在 Windows 中文路径下会 fopen 失败，
+# 先序列化为字节，再用 Python 文件流写入（Python 原生支持中文路径）
+_index_blob = faiss.serialize_index(index)
+if hasattr(_index_blob, "tobytes"):
+    _index_bytes = _index_blob.tobytes()
+else:  # 旧版 faiss 返回 swig Vector
+    _index_bytes = faiss.vector_to_array(_index_blob).tobytes()
+with open(INDEX_FILE, "wb") as _f:
+    _f.write(_index_bytes)
 with open(META_FILE, 'wb') as f:
     pickle.dump(cases, f)
 print(f"\n索引保存至: {INDEX_FILE}")

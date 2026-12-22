@@ -11,6 +11,7 @@
 - **反馈人工审核闭环**：用户提交的“识别错误/正确”反馈先进入待审核队列，管理员通过后才追加到训练集，避免脏数据直接污染模型。
 - **高并发与缓存**：Waitress 多线程 WSGI 服务；Redis 缓存预测结果、审核队列与访问记录，Redis 不可用时自动降级为本地 JSON 文件。
 - **安全防护**：滑动窗口 IP 限流（全局 120 次/分钟，预测接口 30 次/分钟）；模型训练、审核等管理接口需通过 `X-Admin-Key` 管理密钥鉴权；管理入口默认隐藏。
+- **相似案例检索（RAG）**：BGE 中文向量模型 + FAISS 召回相似诈骗案例与反诈知识；检索能力拆分为独立微服务，故障或未启动时自动降级为空结果，不影响检测主链路。
 - **响应式前端**：原生 HTML/CSS/JavaScript + Chart.js，移动端汉堡菜单与触控优化，无需 Node 构建。
 
 ## 技术栈
@@ -22,7 +23,7 @@
 | 机器学习 | XGBoost、scikit-learn（TF-IDF、朴素贝叶斯） |
 | 数据处理 | pandas、NumPy、SciPy |
 | 缓存 | Redis（含本地文件降级） |
-| 语义检索（可选） | FAISS、Sentence-Transformers |
+| 语义检索 | FAISS、Sentence-Transformers（独立 RAG 微服务） |
 | 前端 | HTML5、CSS3、原生 JavaScript、Chart.js |
 | 部署运维 | Nginx、systemd、Windows 批处理脚本 |
 
@@ -49,8 +50,9 @@ train-test/
 ├── xgb_multi_predict.py    # 多类别预测脚本
 ├── eval_model.py           # 模型评估
 ├── compare_models.py       # 多模型对比实验
-├── build_rag_kb.py         # RAG 向量知识库构建（可选）
-├── rag_retriever.py        # RAG 相似案例检索（可选，默认关闭）
+├── build_rag_kb.py         # RAG 向量知识库构建脚本
+├── rag_server.py           # RAG 检索独立微服务（默认端口 5001）
+├── rag_retriever.py        # RAG 向量检索封装（FAISS + BGE）
 ├── generate_report.py      # 实验报告生成
 ├── textcnn_fraud.pth       # TextCNN 模型权重
 ├── xgb_fraud.pkl           # XGBoost 模型
@@ -111,6 +113,22 @@ python app.py
 
 启动后访问 <http://localhost:5000>。首次加载模型需要数秒；有 CUDA 时 TextCNN 自动使用 GPU，否则回退 CPU。
 
+### 5. 可选：RAG 相似案例服务
+
+仓库已附带构建好的 `faiss_index/` 索引，`start.bat` 检测到索引后会自动在独立窗口启动 RAG 服务（端口 5001）。手动启动方式：
+
+```bat
+.venv\Scripts\python.exe rag_server.py
+```
+
+如需用最新数据重建索引：
+
+```bat
+.venv\Scripts\python.exe build_rag_kb.py
+```
+
+RAG 服务仅监听本机回环地址；未启动时主应用的相似案例功能自动降级为空结果，不影响诈骗检测。
+
 ## 接口说明
 
 | 方法 | 路径 | 说明 | 鉴权 |
@@ -119,7 +137,7 @@ python app.py
 | GET | `/stat` | 样本统计与预览列表 | 无 |
 | POST | `/predict` | 短信诈骗检测 | 无（受限流） |
 | POST | `/feedback` | 提交用户反馈，进入审核队列 | 无 |
-| POST | `/rag_search` | 相似案例检索（需启用 RAG） | 无 |
+| POST | `/rag_search` | 相似案例检索（RAG 服务未启动时返回空结果） | 无 |
 | GET | `/admin/feedback` | 待审核反馈列表 | 管理密钥 |
 | POST | `/admin/feedback/approve` | 审核通过并写入训练集 | 管理密钥 |
 | POST | `/admin/feedback/reject` | 驳回反馈 | 管理密钥 |
@@ -159,15 +177,17 @@ curl -X POST http://localhost:5000/retrain \
 | `AUTO_TRAIN` | `true` | 是否开启后台自动训练，建议生产环境设为 `false` |
 | `ADMIN_KEY` | `admin2024` | 管理密钥（`admin_key.txt` 存在时以文件为准） |
 | `FLASK_SECRET` | 随机生成 | Flask Session 密钥 |
+| `RAG_SERVICE_URL` | `http://127.0.0.1:5001` | RAG 检索微服务地址 |
+| `RAG_PORT` | `5001` | RAG 服务监听端口（仅 `rag_server.py`） |
 
 ## 部署
 
-- **Windows 演示**：`start.bat` 会自动启动 Redis 并通过 Waitress 多线程运行应用，`stop.bat` 一键停止。
+- **Windows 演示**：`start.bat` 会按需自动启动 Redis 与 RAG 检索服务，并通过 Waitress 多线程运行主应用，`stop.bat` 一键停止全部 Python/Redis 进程。
 - **Linux 生产部署**：参考 [DEPLOY.md](DEPLOY.md)，使用 Gunicorn + Nginx + systemd，并可配合定时任务调用 `/retrain`。
 
 ## 已知限制
 
-- RAG 相似案例模块（`rag_retriever.py`）因 Sentence-Transformers 与 TextCNN 在同一进程内的 PyTorch 运行时存在冲突，当前默认关闭（检索器返回 `None`）；如需启用，建议拆分为独立检索微服务。
+- RAG 相似案例检索以独立微服务 `rag_server.py` 运行（默认 5001 端口），与 TextCNN 进程隔离以规避 PyTorch 运行时冲突；未启动该服务时主应用自动降级，检测功能不受影响。
 - 模型输出为算法辅助判断结果，不构成执法或定性依据，请勿用于真实案件处置。
 
 ## 免责声明

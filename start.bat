@@ -33,6 +33,13 @@ if exist "%REDIS_SERVER%" (
     echo [提示] 未包含 redis 目录，将以无缓存模式运行（不影响检测功能）。
 )
 
+if exist "%~dp0faiss_index\faiss_index.bin" (
+    echo [*] 启动 RAG 相似案例检索服务，端口 5001 ...
+    start "RAG检索服务" /min "%~dp0.venv\Scripts\python.exe" rag_server.py
+) else (
+    echo [提示] 未找到 faiss_index，跳过 RAG 服务（不影响检测；可运行 python build_rag_kb.py 构建）。
+)
+
 echo.
 echo [*] 启动 Flask 应用...
 echo [*] 本地访问: http://localhost:5000

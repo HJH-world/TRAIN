@@ -1,6 +1,6 @@
 # rag_retriever.py - RAG 相似案例检索模块
 import os
-os.environ["HF_ENDPOINT"] = "https://hf-mirror.com"
+os.environ.setdefault("HF_ENDPOINT", "https://hf-mirror.com")
 
 import faiss
 import pickle
@@ -12,6 +12,13 @@ KB_DIR = os.path.join(BASE_DIR, "faiss_index")
 INDEX_FILE = os.path.join(KB_DIR, "faiss_index.bin")
 META_FILE = os.path.join(KB_DIR, "metadata.pkl")
 MODEL_NAME = "BAAI/bge-small-zh-v1.5"
+
+
+def _read_faiss_index(path):
+    """用 Python 文件流读取索引字节再反序列化，规避 faiss 在 Windows 中文路径下 fopen 失败。"""
+    with open(path, "rb") as f:
+        data = np.frombuffer(f.read(), dtype=np.uint8)
+    return faiss.deserialize_index(data)
 
 
 class RAGRetriever:
@@ -27,7 +34,7 @@ class RAGRetriever:
             print("⚠️ RAG索引文件不存在，跳过加载")
             return
         try:
-            self.index = faiss.read_index(INDEX_FILE)
+            self.index = _read_faiss_index(INDEX_FILE)
             with open(META_FILE, 'rb') as f:
                 self.metadata = pickle.load(f)
             self.model = SentenceTransformer(MODEL_NAME, device='cpu')

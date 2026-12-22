@@ -81,14 +81,69 @@ FUSION_THRESHOLD = 0.40
 XGB_THRESHOLD = 0.40
 # =================================================================
 
-# ===================== RAG检索器（延迟加载，避免启动卡死）=====================
-retriever = None
-RAG_AVAIL = False
-_rag_load_lock = threading.Lock()
+# ===================== RAG 检索（独立微服务，HTTP 调用）=====================
+# Sentence-Transformers 与 TextCNN 在同一进程加载会产生 PyTorch 运行时冲突，
+# 因此 RAG 拆分为独立进程 rag_server.py（默认 127.0.0.1:5001）。
+# 主服务通过短超时 HTTP 调用；RAG 未启动或异常时自动降级为空结果，不影响检测主流程。
+import urllib.request
+
+RAG_SERVICE_URL = os.getenv("RAG_SERVICE_URL", "http://127.0.0.1:5001").rstrip("/")
+RAG_TIMEOUT = float(os.getenv("RAG_TIMEOUT", "2"))
+_rag_client = None
+
+
+class RAGHttpClient:
+    def __init__(self, base_url, timeout=RAG_TIMEOUT):
+        self.base_url = base_url
+        self.timeout = timeout
+        self._available = False
+        self._last_check = 0.0
+        self._cache_ttl = 10.0  # 健康状态缓存 10 秒，避免每次请求都探测
+
+    def _health(self):
+        now = time.time()
+        if now - self._last_check < self._cache_ttl:
+            return self._available
+        self._last_check = now
+        try:
+            with urllib.request.urlopen(f"{self.base_url}/health", timeout=self.timeout) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+                self._available = resp.status == 200 and bool(data.get("available"))
+        except Exception:
+            self._available = False
+        return self._available
+
+    @property
+    def available(self):
+        return self._health()
+
+    def search(self, query, top_k=3):
+        if not self._health():
+            return []
+        try:
+            payload = json.dumps({"query": query, "top_k": top_k}).encode("utf-8")
+            req = urllib.request.Request(
+                f"{self.base_url}/search",
+                data=payload,
+                headers={"Content-Type": "application/json"},
+                method="POST",
+            )
+            with urllib.request.urlopen(req, timeout=self.timeout + 1) as resp:
+                data = json.loads(resp.read().decode("utf-8"))
+            self._available = True
+            return data.get("results", [])
+        except Exception:
+            # 调用异常时熔断并刷新健康时间，短期内直接返回空，避免拖慢预测
+            self._available = False
+            self._last_check = time.time()
+            return []
+
 
 def get_rag():
-    """延迟加载RAG检索器（暂时禁用，PyTorch上下文冲突导致卡死）"""
-    return None
+    global _rag_client
+    if _rag_client is None:
+        _rag_client = RAGHttpClient(RAG_SERVICE_URL)
+    return _rag_client
 # =================================================================
 
 app = Flask(__name__)
@@ -521,7 +576,7 @@ def stat():
             "last_train_time": last_train_time,
             "sample_list": sample_list,
             "textcnn_avail": TEXTCNN_AVAIL,
-            "rag_avail": RAG_AVAIL,
+            "rag_avail": get_rag().available,
             "redis_avail": REDIS_AVAIL,
         }
         if REDIS_AVAIL:
@@ -534,16 +589,15 @@ def stat():
 # ===================== 新增：RAG独立检索接口 =====================
 @app.route("/rag_search", methods=["POST"])
 def rag_search():
-    rag = get_rag()
-    if not rag or not rag.available:
-        return jsonify({"error": "RAG检索器未就绪", "results": []})
-    data = request.get_json()
-    text = data.get("text", "").strip()
+    data = request.get_json(silent=True) or {}
+    text = (data.get("text") or "").strip()
     top_k = int(data.get("top_k", 3))
     if not text:
         return jsonify({"error": "请输入文本", "results": []})
-    results = rag.search(text, top_k=top_k)
-    return jsonify({"results": results})
+    rag = get_rag()
+    results = rag.search(text, top_k=top_k) if rag else []
+    # 服务未启动或无命中时统一返回空列表，前端按“无相似案例”处理
+    return jsonify({"results": results, "available": bool(results) or rag.available})
 # ================================================================
 
 @app.route("/predict", methods=["POST"])
@@ -735,14 +789,8 @@ def startup_init():
     else:
         print("ℹ️自动训练已关闭（AUTO_TRAIN=false），请通过cron或手动调用/retrain触发")
 
-    # 主线程预加载RAG模型（sentence-transformers与TextCNN的PyTorch上下文冲突，暂时禁用，后续修复）
-    # print("⏳ 正在加载RAG检索器（约30秒）...", flush=True)
-    # try:
-    #     get_rag()
-    #     print(f"✅ RAG检索器加载完成 (可用: {RAG_AVAIL})", flush=True)
-    # except Exception as e:
-    #     print(f"⚠️RAG检索器加载失败: {e}", flush=True)
-    print("ℹ️ RAG检索器暂时禁用（PyTorch上下文冲突），相似案例功能暂不可用", flush=True)
+    # RAG 相似案例检索已拆分为独立微服务 rag_server.py（默认 127.0.0.1:5001），
+    # 主进程通过 HTTP 懒连接，无需在此加载模型；服务未启动时检索自动降级为空结果。
 
 startup_init()
 

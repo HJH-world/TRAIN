@@ -11,9 +11,9 @@ env/
 *.parquet
 *.pickle
 *.joblib
-faiss_index/
 
-# 数据集与模型：本项目体积较小（合计 < 10MB），随仓库分发以便克隆即用
+# 数据集、模型与 RAG 索引：体积较小，随仓库分发以便克隆即用
+# （faiss_index 也可运行 python build_rag_kb.py 重新生成）
 !out.csv
 !xgb_fraud.pkl
 !tfidf_vec.pkl
